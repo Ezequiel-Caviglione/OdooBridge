@@ -150,6 +150,9 @@ def test_upsert_product_and_stock_creates_new_without_with_context(monkeypatch):
     client = OdooClient("http://odoo:8069", "odoo", "admin", "admin", retry_delays=(0.0, 0.0))
     client._uid = 2
     monkeypatch.setattr(client, "_object_proxy", lambda: FakeObjectProxy())
+    monkeypatch.setattr(
+        client, "_common_proxy", lambda: type("P", (), {"version": lambda self: {"server_version": "17.0"}})()
+    )
 
     pid = client.upsert_product_and_stock("SKU-1", "Widget", 1200.0, 5)
     assert pid == 42

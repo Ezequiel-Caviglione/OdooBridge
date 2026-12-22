@@ -106,6 +106,37 @@ class OdooClient:
             "uid": uid,
         }
 
+    def _server_major(self) -> int:
+        """Cached Odoo major version number (e.g. 17, 20)."""
+        if not hasattr(self, "_major"):
+            raw = self._with_retry(lambda: self._common_proxy().version()).get(
+                "server_version", "0"
+            )
+            try:
+                self._major = int(str(raw).split(".")[0])
+            except ValueError:
+                self._major = 0
+        return self._major
+
+    def _product_create_vals(self) -> dict[str, Any]:
+        """Storable product fields: Odoo 18+ replaced type 'product' with 'consu' + is_storable."""
+        if self._server_major() >= 18:
+            return {"type": "consu", "is_storable": True}
+        return {"type": "product"}
+
+    def _execute_void(
+        self, model: str, method: str, args: list[Any], kwargs: dict[str, Any] | None = None
+    ) -> None:
+        """Run a method that returns None, which Odoo's XML-RPC cannot marshal."""
+        uid = self._authenticate()
+        try:
+            self._object_proxy().execute_kw(
+                self.db, uid, self.password, model, method, args, kwargs or {}
+            )
+        except xmlrpc.client.Fault as exc:
+            if "cannot marshal None" not in str(exc):
+                raise OdooConnectionError(str(exc))
+
     def get_open_invoices(self) -> list[dict[str, Any]]:
         """Return posted customer invoices that remain unpaid or partially paid."""
         invoices = self._execute(
@@ -173,7 +204,7 @@ class OdooClient:
                         {
                             "name": name,
                             "default_code": sku,
-                            "type": "product",
+                            **self._product_create_vals(),
                             "standard_price": unit_cost_ars,
                         }
                     ],
@@ -203,7 +234,7 @@ class OdooClient:
                     "write",
                     [quant_ids, {"inventory_quantity": float(current) + float(qty)}],
                 )
-                self._execute("stock.quant", "action_apply_inventory", [quant_ids])
+                self._execute_void("stock.quant", "action_apply_inventory", [quant_ids])
             else:
                 qid = self._execute(
                     "stock.quant",
@@ -216,7 +247,7 @@ class OdooClient:
                         }
                     ],
                 )
-                self._execute("stock.quant", "action_apply_inventory", [[qid]])
+                self._execute_void("stock.quant", "action_apply_inventory", [[qid]])
         return product_id
 
     def register_payment(

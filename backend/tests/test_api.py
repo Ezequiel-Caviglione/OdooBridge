@@ -178,6 +178,9 @@ def test_seed_odoo_is_idempotent(db_session, monkeypatch):
         def _authenticate(self):
             return 2
 
+        def _product_create_vals(self):
+            return {"type": "product"}
+
         def _execute(self, model, method, args, kwargs=None):
             self.calls.append((model, method))
             if model == "res.partner" and method == "search":

@@ -105,7 +105,7 @@ def seed_all() -> None:
             odoo,
             "product.product",
             [["default_code", "=", p["default_code"]]],
-            {**p, "type": "product"},
+            {**p, **odoo._product_create_vals()},
         )
         for p in PRODUCTS
     }
